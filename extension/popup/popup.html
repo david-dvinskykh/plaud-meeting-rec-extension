@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Plaud Meeting Recorder</title>
+  <link rel="stylesheet" href="../ui.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="../icons/icon32.png" alt="" width="20" height="20">
+    <h1 data-i18n="extName">Plaud Meeting Recorder</h1>
+    <button id="openOptions" class="icon" data-i18n-title="optionsTitle" aria-label="Settings">⚙</button>
+  </header>
+
+  <section id="plaudBar" class="bar" hidden>
+    <span id="plaudText"></span>
+    <button id="plaudAction" class="link"></button>
+  </section>
+
+  <section id="micBar" class="bar warn" hidden>
+    <span data-i18n="micNotGranted"></span>
+    <button id="grantMic" class="link" data-i18n="grantMic"></button>
+  </section>
+
+  <section id="idle" hidden>
+    <p id="tabInfo" class="muted"></p>
+    <label class="field">
+      <span data-i18n="titleLabel"></span>
+      <input id="title" type="text" maxlength="200" autocomplete="off" data-i18n-placeholder="titlePlaceholder">
+    </label>
+    <label class="check">
+      <input id="mic" type="checkbox">
+      <span data-i18n="micLabel"></span>
+    </label>
+    <button id="start" class="primary big"><span class="rec-dot"></span><span data-i18n="startBtn"></span></button>
+    <p class="muted small" data-i18n="shortcutHint"></p>
+  </section>
+
+  <section id="active" hidden>
+    <div class="live">
+      <span class="rec-dot pulse"></span>
+      <strong id="liveTitle"></strong>
+    </div>
+    <div class="timer" id="timer">00:00</div>
+    <div class="meter" aria-hidden="true"><div id="level"></div></div>
+    <p id="micState" class="muted small"></p>
+    <button id="stop" class="danger big" data-i18n="stopBtn"></button>
+  </section>
+
+  <p id="error" class="error" role="alert" hidden></p>
+
+  <section>
+    <div class="list-head">
+      <h2 data-i18n="recentTitle"></h2>
+      <button id="retryAll" class="link small" data-i18n="retryAll" hidden></button>
+    </div>
+    <ul id="list"></ul>
+    <p id="empty" class="muted small" data-i18n="noRecordings" hidden></p>
+  </section>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
