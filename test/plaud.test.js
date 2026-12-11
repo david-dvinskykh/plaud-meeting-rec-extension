@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PlaudClient, PlaudError, splitParts, regionRedirect, tokenRegionBase, bareToken, DEFAULT_API_BASE,
+  PlaudClient, PlaudError, splitParts, chunkRanges, stripExtension, regionRedirect, tokenRegionBase, bareToken,
+  readPlaudSessionFromStorage, DEFAULT_API_BASE,
 } from '../extension/lib/plaud.js';
 
 const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -61,51 +62,139 @@ test('bareToken strips the bearer prefix', () => {
   assert.equal(bareToken('abc'), 'abc');
 });
 
-test('uploadMp3 runs presign → PUT parts → merge → confirm', async () => {
-  const API = 'https://api.plaud.ai';
+const EU = 'https://api-euc1.plaud.ai';
+const S3 = 'https://euc1-bucket.s3-accelerate.amazonaws.com/obj';
+
+test('uploadMp3 runs the v4 flow: create → PUT parts → merge-part → confirm-audio-web', async () => {
   const fetchImpl = fakeFetch([
-    [`POST ${API}/file/get_upload_presigned_url`, () => jsonResp({
+    [`POST ${EU}/file-app/v4/upload/create`, () => jsonResp({
       status: 0,
-      data: {
-        part_urls: ['https://bucket.s3.amazonaws.com/p1', 'https://bucket.s3.amazonaws.com/p2'],
-        upload_id: 'up-1', object_name: 'obj/1.mp3',
-      },
+      data: { upload_id: 'up-1', part_urls: [`${S3}?partNumber=1`, `${S3}?partNumber=2`],
+        total_chunks: 2, chunk_size: 8, file_id: 'a_1' },
     })],
-    ['PUT https://bucket.s3.amazonaws.com/p', (url) =>
-      new Response('', { status: 200, headers: { ETag: `"etag-${url.at(-1)}"` } })],
-    [`POST ${API}/file/merge_multipart`, () => jsonResp({ status: 0 })],
-    [`POST ${API}/file/confirm_upload`, () => jsonResp({ status: 0, data: { id: 'file-42' } })],
+    [`PUT ${S3}`, (url) => new Response('', { status: 200, headers: { ETag: `"etag-${url.at(-1)}"` } })],
+    [`POST ${EU}/file-app/v4/upload/merge-part`, () => jsonResp({ status: 0, data: { upload_id: 'up-1' } })],
+    [`POST ${EU}/file-app/v4/upload/confirm-audio-web`, () => jsonResp({
+      status: 0, data: { file_id: 'a_1', node_id: 'n_1', folder_node_id: 'n_imports', task_status: 0 },
+    })],
   ]);
-  const client = new PlaudClient({ token: 'bearer tok', fetchImpl });
-  const blob = new Blob([new Uint8Array(11)]);
+  const client = new PlaudClient({ token: 'Bearer tok', apiBase: EU, workspaceId: 'ws_abc', deviceId: 'dev1', fetchImpl });
   const phases = [];
-  const res = await client.uploadMp3(blob, {
+  const res = await client.uploadMp3(new Blob([new Uint8Array(11)]), {
     filename: 'Weekly sync', startTime: 1765400000000, onProgress: (p) => phases.push(p.phase),
   });
 
-  assert.equal(res.fileId, 'file-42');
+  assert.deepEqual(res, { fileId: 'a_1', nodeId: 'n_1', raw: res.raw });
   const calls = fetchImpl.calls;
   assert.deepEqual(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`), [
-    'POST /file/get_upload_presigned_url', 'PUT /p1', 'PUT /p2', 'POST /file/merge_multipart', 'POST /file/confirm_upload',
+    'POST /file-app/v4/upload/create', 'PUT /obj', 'PUT /obj',
+    'POST /file-app/v4/upload/merge-part', 'POST /file-app/v4/upload/confirm-audio-web',
   ]);
-  assert.equal(calls[0].headers.Authorization, 'bearer tok');
-  assert.equal(calls[0].headers['app-platform'], 'web');
-  assert.deepEqual(JSON.parse(calls[0].body), { filesize: 11, file_type: 'MP3' });
-  assert.equal(calls[1].body.size, 6);
-  assert.equal(calls[2].body.size, 5);
-  assert.equal(calls[1].headers.Authorization, undefined, 'S3 parts must not get the Plaud token');
-  assert.deepEqual(JSON.parse(calls[3].body), {
-    upload_id: 'up-1', object_name: 'obj/1.mp3',
-    parts: [{ Etag: 'etag-1', PartNumber: 1 }, { Etag: 'etag-2', PartNumber: 2 }],
+  const h = calls[0].headers;
+  assert.equal(h.Authorization, 'Bearer tok');
+  assert.equal(h['app-platform'], 'web');
+  assert.equal(h['edit-from'], 'web');
+  assert.equal(h['x-scope-type'], 'workspace');
+  assert.equal(h['x-scope-id'], 'ws_abc');
+  assert.equal(h['x-device-id'], 'dev1');
+  assert.deepEqual(JSON.parse(calls[0].body), {
+    file_name: 'Weekly sync.mp3', file_size: 11, file_type: 'audio/mpeg', file_extension: 'mp3',
   });
-  const confirm = JSON.parse(calls[4].body);
-  assert.equal(confirm.filename, 'Weekly sync');
-  assert.equal(confirm.start_time, 1765400000000);
-  assert.equal(confirm.session_id, 1765400000);
-  assert.equal(confirm.file_type, 'MP3');
-  assert.equal(confirm.scene, 101);
-  assert.match(confirm.serial_number, /^[0-9a-f-]{36}$/);
+  assert.equal(calls[1].body.size, 8, 'parts follow the server chunk_size');
+  assert.equal(calls[2].body.size, 3);
+  assert.equal(calls[1].headers.Authorization, undefined, 'storage parts must not get the Plaud token');
+  assert.deepEqual(JSON.parse(calls[3].body), {
+    upload_id: 'up-1', parts: [{ part_number: 1, etag: 'etag-1' }, { part_number: 2, etag: 'etag-2' }],
+  });
+  assert.deepEqual(JSON.parse(calls[4].body), {
+    upload_id: 'up-1', file_name: 'Weekly sync', start_time: 1765400000000, file_id: 'a_1',
+  });
   assert.deepEqual(phases, ['presign', 'upload', 'upload', 'merge', 'done']);
+});
+
+test('confirm retries once with the suggested name on a name conflict', async () => {
+  let confirms = 0;
+  const fetchImpl = fakeFetch([
+    [`POST ${EU}/file-app/v4/upload/create`, () => jsonResp({ status: 0, data: { upload_id: 'u', part_urls: [S3] } })],
+    [`PUT ${S3}`, () => new Response('', { status: 200, headers: { ETag: '"e"' } })],
+    [`POST ${EU}/file-app/v4/upload/merge-part`, () => jsonResp({ status: 0, data: { upload_id: 'u' } })],
+    [`POST ${EU}/file-app/v4/upload/confirm-audio-web`, () => (++confirms === 1
+      ? jsonResp({ status: 40901, msg: 'FILE_NAME_CONFLICT', data: { suggested_name: 'Sync (1)' } })
+      : jsonResp({ status: 0, data: { file_id: 'a_2', node_id: 'n_2' } }))],
+  ]);
+  const client = new PlaudClient({ token: 'tok', apiBase: EU, fetchImpl });
+  const res = await client.uploadMp3(new Blob([new Uint8Array(4)]), { filename: 'Sync', startTime: 5 });
+  assert.equal(res.fileId, 'a_2');
+  assert.equal(JSON.parse(fetchImpl.calls.at(-1).body).file_name, 'Sync (1)');
+});
+
+test('a part PUT that cannot reach storage goes through the Plaud upload proxy', async () => {
+  const fetchImpl = fakeFetch([
+    [`POST ${EU}/file-app/v4/upload/create`, () => jsonResp({
+      status: 0, data: { upload_id: 'u', part_urls: [S3], file_id: 'a_9' } })],
+    [`PUT ${S3}`, () => { throw new TypeError('Failed to fetch'); }],
+    [`PUT ${EU}/file-app/v4/upload/part`, () => jsonResp({ status: 0, data: { etag: '"px"' } })],
+    [`POST ${EU}/file-app/v4/upload/merge-part`, () => jsonResp({ status: 0 })],
+    [`POST ${EU}/file-app/v4/upload/confirm-audio-web`, () => jsonResp({ status: 0, data: { file_id: 'a_9' } })],
+  ]);
+  const client = new PlaudClient({ token: 'tok', apiBase: EU, fetchImpl });
+  await client.uploadMp3(new Blob([new Uint8Array(4)]), { filename: 'x', startTime: 1 });
+  const proxy = fetchImpl.calls.find((c) => c.url.includes('/upload/part?'));
+  const q = new URL(proxy.url).searchParams;
+  assert.equal(q.get('upload_id'), 'u');
+  assert.equal(q.get('part_number'), '1');
+  assert.equal(q.get('file_id'), 'a_9');
+  assert.equal(proxy.headers['Content-Type'], 'application/octet-stream');
+  assert.deepEqual(JSON.parse(fetchImpl.calls.at(-2).body).parts, [{ part_number: 1, etag: 'px' }]);
+});
+
+test('falls back to the legacy /file flow when v4 answers 404', async () => {
+  const API = 'https://api.plaud.ai';
+  const fetchImpl = fakeFetch([
+    [`POST ${API}/file-app/v4/upload/create`, () => new Response('not found', { status: 404 })],
+    [`POST ${API}/file/get_upload_presigned_url`, () => jsonResp({
+      status: 0, data: { part_urls: ['https://bucket.s3.amazonaws.com/p1'], upload_id: 'up-1', object_name: 'obj/1.mp3' },
+    })],
+    ['PUT https://bucket.s3.amazonaws.com/p', () => new Response('', { status: 200, headers: { ETag: '"e1"' } })],
+    [`POST ${API}/file/merge_multipart`, () => jsonResp({ status: 0 })],
+    [`POST ${API}/file/confirm_upload`, () => jsonResp({ status: 0, data: { id: 'file-42' } })],
+  ]);
+  const client = new PlaudClient({ token: 'tok', fetchImpl });
+  const res = await client.uploadMp3(new Blob([new Uint8Array(5)]), { filename: 'Weekly sync', startTime: 1765400000000 });
+  assert.equal(res.fileId, 'file-42');
+  assert.deepEqual(JSON.parse(fetchImpl.calls[3].body).parts, [{ Etag: 'e1', PartNumber: 1 }]);
+  const confirm = JSON.parse(fetchImpl.calls[4].body);
+  assert.equal(confirm.filename, 'Weekly sync');
+  assert.equal(confirm.session_id, 1765400000);
+});
+
+test('chunkRanges slices by the server chunk size and checks coverage', () => {
+  assert.deepEqual(chunkRanges(11, 2, 8), [{ partNumber: 1, start: 0, end: 8 }, { partNumber: 2, start: 8, end: 11 }]);
+  assert.deepEqual(chunkRanges(10, 2, 0), splitParts(10, 2));
+  assert.throws(() => chunkRanges(30, 2, 8), (e) => e.code === 'upload');
+});
+
+test('stripExtension drops audio extensions only', () => {
+  assert.equal(stripExtension('Sync.mp3'), 'Sync');
+  assert.equal(stripExtension('Q3 v1.2'), 'Q3 v1.2');
+});
+
+test('readPlaudSessionFromStorage picks the current workspace token', () => {
+  const store = {
+    'pld_session.tokens': JSON.stringify({ epoch: 'e', byWsId: {
+      ws_a: { token: 'tok-a', expiresAt: Date.now() + 1e6 },
+      ws_b: { token: 'tok-b', expiresAt: Date.now() + 1e6 },
+    } }),
+    'pld_session.workspace': JSON.stringify({ currentId: 'ws_b', list: [] }),
+    'pld_plaud_user_api_domain': JSON.stringify({ domain: 'https://api-euc1.plaud.ai/', timestamp: 1 }),
+    pld_DEVICE_ID: '"dev123"',
+  };
+  assert.deepEqual(readPlaudSessionFromStorage((k) => store[k] ?? null), {
+    token: 'tok-b', workspaceId: 'ws_b', apiBase: 'https://api-euc1.plaud.ai', deviceId: 'dev123',
+  });
+  const expired = { ...store, 'pld_session.tokens': JSON.stringify({ byWsId: { ws_b: { token: 't', expiresAt: 1 } } }) };
+  assert.equal(readPlaudSessionFromStorage((k) => expired[k] ?? null), null);
+  assert.equal(readPlaudSessionFromStorage(() => null), null);
 });
 
 test('follows a region redirect once', async () => {
@@ -134,8 +223,8 @@ test('non-zero status with a token message becomes an auth error', async () => {
 
 test('missing ETag from storage fails the upload clearly', async () => {
   const fetchImpl = fakeFetch([
-    ['POST https://api.plaud.ai/file/get_upload_presigned_url', () => jsonResp({
-      status: 0, data: { part_urls: ['https://bucket.s3.amazonaws.com/p1'], upload_id: 'u', object_name: 'o' },
+    ['POST https://api.plaud.ai/file-app/v4/upload/create', () => jsonResp({
+      status: 0, data: { part_urls: ['https://bucket.s3.amazonaws.com/p1'], upload_id: 'u' },
     })],
     ['PUT https://bucket.s3.amazonaws.com/', () => new Response('', { status: 200 })],
   ]);

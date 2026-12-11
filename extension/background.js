@@ -1,7 +1,9 @@
 // Service worker: recording lifecycle, Plaud session capture, upload queue,
 // notifications and badge.
 import { detectPlatform, defaultTitle } from './lib/platforms.js';
-import { PlaudClient, PlaudError, bareToken, normalizeBase } from './lib/plaud.js';
+import {
+  PlaudClient, PlaudError, bareToken, normalizeBase, readPlaudSessionFromStorage,
+} from './lib/plaud.js';
 import {
   newId, putRecording, getRecording, updateRecording, listRecordings, getBlob, deleteRecording,
 } from './lib/db.js';
@@ -247,19 +249,21 @@ async function getCapturedAuth() {
 }
 
 let lastCaptured = '';
-async function onPlaudToken(token, apiBase, path) {
+async function onPlaudToken(token, apiBase, path, scope = {}) {
   const fromFileApi = path.startsWith('/file');
   const current = await getCapturedAuth();
-  // Prefer tokens the web app sends to /file/* (those are the ones that can upload).
+  // Prefer tokens the web app sends to /file* (those are the ones that can upload).
   if (current && current.fromFileApi && !fromFileApi && Date.now() - current.capturedAt < 3600e3) return;
-  if (current && current.token === token) {
+  const workspaceId = scope.workspaceId || (current && current.workspaceId) || null;
+  const deviceId = scope.deviceId || (current && current.deviceId) || null;
+  if (current && current.token === token && current.workspaceId === workspaceId) {
     if (Date.now() - current.capturedAt > 60e3) {
       await chrome.storage.session.set({ plaudAuth: { ...current, capturedAt: Date.now() } });
     }
     return;
   }
   await chrome.storage.session.set({
-    plaudAuth: { token, apiBase, fromFileApi, capturedAt: Date.now(), source: 'web' },
+    plaudAuth: { token, apiBase, workspaceId, deviceId, fromFileApi, capturedAt: Date.now(), source: 'web' },
   });
   if (lastCaptured !== token) {
     lastCaptured = token;
@@ -273,37 +277,66 @@ chrome.webRequest.onSendHeaders.addListener(
     let url;
     try { url = new URL(details.url); } catch { return; }
     if (!/^api[\w-]*\.plaud\.ai$/i.test(url.hostname)) return;
-    const header = (details.requestHeaders || []).find((h) => h.name.toLowerCase() === 'authorization');
-    if (!header || !/^bearer\s+\S+/i.test(header.value || '')) return;
-    onPlaudToken(bareToken(header.value), url.origin, url.pathname).catch(() => {});
+    const headers = details.requestHeaders || [];
+    const get = (name) => (headers.find((h) => h.name.toLowerCase() === name) || {}).value || '';
+    const auth = get('authorization');
+    if (!/^bearer\s+\S+/i.test(auth)) return;
+    const scope = {
+      workspaceId: get('x-scope-type') === 'workspace' ? get('x-scope-id') || null : null,
+      deviceId: get('x-device-id') || null,
+    };
+    onPlaudToken(bareToken(auth), url.origin, url.pathname, scope).catch(() => {});
   },
   { urls: ['https://*.plaud.ai/*'] },
   ['requestHeaders', 'extraHeaders'],
 );
 
-async function readTokenFromPlaudTab() {
+const SESSION_KEYS = [
+  'pld_session.tokens', 'pld_session.workspace', 'pld_plaud_user_api_domain', 'pld_DEVICE_ID', 'pld_tokenstr',
+];
+
+async function readSessionFromPlaudTab() {
   const tabs = await chrome.tabs.query({ url: 'https://web.plaud.ai/*' });
   for (const tab of tabs) {
     try {
       const [res] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: () => localStorage.getItem('pld_tokenstr'),
+        func: (keys) => Object.fromEntries(keys.map((k) => [k, localStorage.getItem(k)])),
+        args: [SESSION_KEYS],
       });
-      if (res && res.result) return bareToken(res.result);
+      const values = (res && res.result) || {};
+      const session = readPlaudSessionFromStorage((k) => values[k]);
+      if (session) return session;
     } catch { /* tab not ready */ }
   }
   return null;
 }
 
-/** Returns {token, apiBase, source} or null when no Plaud session is available. */
+/** Returns {token, apiBase, workspaceId, deviceId, source} or null when no Plaud session is available. */
 async function resolveAuth() {
   const settings = await getSettings();
   const override = settings.apiBase ? normalizeBase(settings.apiBase) : null;
   const captured = await getCapturedAuth();
-  if (captured) return { token: captured.token, apiBase: override || captured.apiBase, source: 'web' };
-  if (settings.manualToken) return { token: bareToken(settings.manualToken), apiBase: override, source: 'manual' };
-  const fromTab = await readTokenFromPlaudTab();
-  if (fromTab) return { token: fromTab, apiBase: override, source: 'tab' };
+  if (captured && captured.workspaceId) {
+    return { ...captured, apiBase: override || captured.apiBase, source: 'web' };
+  }
+  const fromTab = await readSessionFromPlaudTab();
+  if (fromTab) {
+    return {
+      token: fromTab.token,
+      apiBase: override || fromTab.apiBase || (captured && captured.apiBase),
+      workspaceId: fromTab.workspaceId,
+      deviceId: fromTab.deviceId,
+      source: 'tab',
+    };
+  }
+  if (captured) return { ...captured, apiBase: override || captured.apiBase, source: 'web' };
+  if (settings.manualToken) {
+    return {
+      token: bareToken(settings.manualToken), apiBase: override,
+      workspaceId: settings.workspaceId || null, source: 'manual',
+    };
+  }
   return null;
 }
 
