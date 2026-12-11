@@ -85,7 +85,7 @@ export function detectPlatform(url) {
 }
 
 /** Builds a default recording title such as "Google Meet 2026-12-11 14:05". */
-export function defaultTitle(platformName, date = new Date(), tabTitle = '') {
+export function defaultTitle(platformName, date = new Date(), tabTitle = '', url = '') {
   const pad = (n) => String(n).padStart(2, '0');
   const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
     `${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -94,7 +94,27 @@ export function defaultTitle(platformName, date = new Date(), tabTitle = '') {
     .replace(/^Meet\s*[-–]\s*/i, '')
     .trim();
   const base = platformName || 'Meeting';
+  const generic = /^(meet|google meet|zoom|zoom meeting|microsoft teams|teams|webex|jitsi meet)$/i;
+  if (!cleaned || generic.test(cleaned)) {
+    const code = meetingCode(url);
+    return code ? `${base}: ${code} ${stamp}` : `${base} ${stamp}`;
+  }
   return cleaned && cleaned.length <= 80 && cleaned.toLowerCase() !== base.toLowerCase()
     ? `${base}: ${cleaned} ${stamp}`
     : `${base} ${stamp}`;
+}
+
+/** Room code from a meeting URL, e.g. "abc-defg-hij" for Google Meet, or "" when unknown. */
+export function meetingCode(url) {
+  let u;
+  try { u = new URL(url); } catch { return ''; }
+  if (u.hostname === 'meet.google.com') {
+    const m = /^\/([a-z]{3}-[a-z]{4}-[a-z]{3})/i.exec(u.pathname);
+    return m ? m[1].toLowerCase() : '';
+  }
+  if (/(^|\.)zoom\.(us|com)$/i.test(u.hostname)) {
+    const m = /\/(?:wc|j|s)\/(?:join\/)?(\d{9,12})/i.exec(u.pathname);
+    return m ? m[1] : '';
+  }
+  return '';
 }

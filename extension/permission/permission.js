@@ -9,6 +9,7 @@ document.getElementById('grant').addEventListener('click', async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     for (const track of stream.getTracks()) track.stop();
+    await chrome.storage.local.set({ micWorked: true });
     result.className = 'ok';
     result.textContent = t('permGranted');
     setTimeout(() => window.close(), 1500);

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  newPlaudFileId,
   PlaudClient, PlaudError, splitParts, chunkRanges, stripExtension, regionRedirect, tokenRegionBase, bareToken,
   readPlaudSessionFromStorage, DEFAULT_API_BASE,
 } from '../extension/lib/plaud.js';
@@ -70,7 +71,7 @@ test('uploadMp3 runs the v4 flow: create → PUT parts → merge-part → confir
     [`POST ${EU}/file-app/v4/upload/create`, () => jsonResp({
       status: 0,
       data: { upload_id: 'up-1', part_urls: [`${S3}?partNumber=1`, `${S3}?partNumber=2`],
-        total_chunks: 2, chunk_size: 8, file_id: 'a_1' },
+        total_chunks: 2, chunk_size: 8 },
     })],
     [`PUT ${S3}`, (url) => new Response('', { status: 200, headers: { ETag: `"etag-${url.at(-1)}"` } })],
     [`POST ${EU}/file-app/v4/upload/merge-part`, () => jsonResp({ status: 0, data: { upload_id: 'up-1' } })],
@@ -106,8 +107,10 @@ test('uploadMp3 runs the v4 flow: create → PUT parts → merge-part → confir
   assert.deepEqual(JSON.parse(calls[3].body), {
     upload_id: 'up-1', parts: [{ part_number: 1, etag: 'etag-1' }, { part_number: 2, etag: 'etag-2' }],
   });
-  assert.deepEqual(JSON.parse(calls[4].body), {
-    upload_id: 'up-1', file_name: 'Weekly sync', start_time: 1765400000000, scene_source: 101, file_id: 'a_1',
+  const confirm = JSON.parse(calls[4].body);
+  assert.match(confirm.file_id, /^f_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$/, 'client-made f_ + UUIDv7 hex');
+  assert.deepEqual(confirm, {
+    file_id: confirm.file_id, upload_id: 'up-1', file_name: 'Weekly sync', start_time: 1765400000000, scene_source: 101,
   });
   assert.deepEqual(phases, ['presign', 'upload', 'upload', 'merge', 'done']);
 });
@@ -131,7 +134,7 @@ test('confirm retries once with the suggested name on a name conflict', async ()
 test('a part PUT that cannot reach storage goes through the Plaud upload proxy', async () => {
   const fetchImpl = fakeFetch([
     [`POST ${EU}/file-app/v4/upload/create`, () => jsonResp({
-      status: 0, data: { upload_id: 'u', part_urls: [S3], file_id: 'a_9' } })],
+      status: 0, data: { upload_id: 'u', part_urls: [S3] } })],
     [`PUT ${S3}`, () => { throw new TypeError('Failed to fetch'); }],
     [`PUT ${EU}/file-app/v4/upload/part`, () => jsonResp({ status: 0, data: { etag: '"px"' } })],
     [`POST ${EU}/file-app/v4/upload/merge-part`, () => jsonResp({ status: 0 })],
@@ -143,7 +146,8 @@ test('a part PUT that cannot reach storage goes through the Plaud upload proxy',
   const q = new URL(proxy.url).searchParams;
   assert.equal(q.get('upload_id'), 'u');
   assert.equal(q.get('part_number'), '1');
-  assert.equal(q.get('file_id'), 'a_9');
+  assert.match(q.get('file_id'), /^f_[0-9a-f]{32}$/);
+  assert.equal(JSON.parse(fetchImpl.calls.at(-1).body).file_id, q.get('file_id'), 'same id for proxy and confirm');
   assert.equal(proxy.headers['Content-Type'], 'application/octet-stream');
   assert.deepEqual(JSON.parse(fetchImpl.calls.at(-2).body).parts, [{ part_number: 1, etag: 'px' }]);
 });
@@ -235,4 +239,10 @@ test('missing ETag from storage fails the upload clearly', async () => {
 
 test('no token is an auth error', () => {
   assert.throws(() => new PlaudClient({ token: '' }), (e) => e.code === 'auth');
+});
+
+test('newPlaudFileId matches the web app format (f_ + UUIDv7 hex, timestamp first)', () => {
+  const id = newPlaudFileId(1796999459642, () => new Uint8Array(16).fill(0xff));
+  assert.equal(id, 'f_01a26583b33a7fffbfffffffffffffff');
+  assert.equal(parseInt(id.slice(2, 14), 16), 1796999459642);
 });

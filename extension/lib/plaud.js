@@ -7,14 +7,15 @@
 //
 //   1. POST /file-app/v4/upload/create
 //        {file_name, file_size, file_type, file_extension}
-//        -> data {upload_id, part_urls[], chunk_size?, total_chunks?, file_id?}
+//        -> data {upload_id, part_urls[], chunk_size?, total_chunks?}
+//      The client picks the file id itself: "f_" + a UUIDv7 without dashes.
 //   2. PUT  each part URL (S3 multipart), one `chunk_size` slice per URL,
 //        collect the ETag of each part. Fallback when the bucket is not
 //        reachable: PUT /file-app/v4/upload/part?upload_id&part_number&file_id
 //        (application/octet-stream, answers data.etag).
 //   3. POST /file-app/v4/upload/merge-part   {upload_id, parts:[{part_number, etag}]}
 //   4. POST /file-app/v4/upload/confirm-audio-web
-//        {upload_id, file_id?, file_name, start_time, scene_source: 101}
+//        {file_id, upload_id, file_name, start_time, scene_source: 101}
 //        -> data {file_id, node_id, folder_node_id, task_status, ...}
 //
 // Every call carries the session token plus the workspace scope headers
@@ -25,6 +26,20 @@
 // These endpoints are unofficial and may change without notice.
 
 /** scene_source value web.plaud.ai sends to confirm-audio-web (observed in build 4.48). */
+/**
+ * File id the web app generates before uploading: "f_" + UUIDv7 hex (48-bit
+ * millisecond timestamp, version 7, variant 10, random rest). The server
+ * rejects confirm-audio-web without it ("file_id is required").
+ */
+export function newPlaudFileId(now = Date.now(), random = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  const b = random(16);
+  let ts = BigInt(now);
+  for (let i = 5; i >= 0; i--) { b[i] = Number(ts & 0xffn); ts >>= 8n; }
+  b[6] = (b[6] & 0x0f) | 0x70;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  return 'f_' + [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
 export const SCENE_SOURCE_WEB = 101;
 
 export const DEFAULT_API_BASE = 'https://api.plaud.ai';
@@ -242,7 +257,7 @@ export class PlaudClient {
     let partUrls = data.part_urls;
     if (typeof partUrls === 'string') partUrls = [partUrls];
     const uploadId = data.upload_id;
-    const fileId = data.file_id || null;
+    const fileId = data.file_id || newPlaudFileId();
     if (!Array.isArray(partUrls) || !partUrls.length || !uploadId) {
       throw new PlaudError('Plaud upload/create response is missing part_urls/upload_id', {
         code: 'upload', body: JSON.stringify(created).slice(0, 300),
@@ -272,9 +287,8 @@ export class PlaudClient {
     // web.plaud.ai 4.48 always sends scene_source 101 (its web-import constant);
     // the server rejects the confirm with status -1800406 when it is missing.
     const confirmBody = {
-      upload_id: uploadId, file_name: title, start_time: start, scene_source: SCENE_SOURCE_WEB,
+      file_id: fileId, upload_id: uploadId, file_name: title, start_time: start, scene_source: SCENE_SOURCE_WEB,
     };
-    if (fileId) confirmBody.file_id = fileId;
     let confirmed = await this.request('POST', '/file-app/v4/upload/confirm-audio-web', confirmBody,
       { okStatuses: null });
     if (confirmed && typeof confirmed.status === 'number' && confirmed.status !== 0) {

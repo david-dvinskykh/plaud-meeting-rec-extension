@@ -14,6 +14,28 @@
   const TAG = '__plaudRec';
   const SAMPLE_RATE = 48000;
   const INACTIVE_GRACE_MS = 6000;
+  const UI_GRACE_MS = 2500;
+
+  // Some apps open their WebRTC connection already in the lobby (Meet does) and
+  // keep it after you leave, so on those hosts the call counts as active only
+  // while the in-call "leave" button is on screen. The icon ligature is
+  // language-independent; the labels cover the UI languages we know of.
+  const LEAVE_LABEL = /leave call|leave meeting|покинуть звонок|выйти из звонка|завершить звонок|вийти з дзвінка|залишити дзвінок|opuść połączenie|opuść spotkanie|anruf verlassen|salir de la llamada|quitter l'appel/i;
+  function hasLeaveButton() {
+    for (const b of document.querySelectorAll('button')) {
+      const label = b.getAttribute('aria-label') || '';
+      if (LEAVE_LABEL.test(label)) return true;
+      const icon = b.querySelector('i, span[class*="icon"], span[class*="symbol"]');
+      if (icon && icon.textContent.trim() === 'call_end') return true;
+    }
+    return false;
+  }
+  const UI_CHECKS = {
+    'meet.google.com': hasLeaveButton,
+  };
+  const uiCheck = UI_CHECKS[location.hostname] || null;
+  let uiInCall = !uiCheck;
+  let uiOffSince = 0;
 
   const peers = new Set();
   const remoteTracks = new Set();
@@ -31,7 +53,7 @@
   }
 
   function recompute() {
-    const now = [...peers].some(isLive);
+    const now = uiCheck ? uiInCall && [...peers].some(isLive) : [...peers].some(isLive);
     if (now) {
       clearTimeout(inactiveTimer);
       inactiveTimer = null;
@@ -43,11 +65,12 @@
       // Short grace period: ICE restarts and renegotiation close peers briefly.
       inactiveTimer = setTimeout(() => {
         inactiveTimer = null;
-        if (![...peers].some(isLive)) {
+        const live = [...peers].some(isLive) && (!uiCheck || uiInCall);
+        if (!live) {
           active = false;
           post({ type: 'call', active: false });
         }
-      }, INACTIVE_GRACE_MS);
+      }, uiCheck && !uiInCall ? 0 : INACTIVE_GRACE_MS);
     }
   }
 
@@ -179,6 +202,21 @@
     else if (type === 'start') start(ev.data);
     else if (type === 'stop') stop();
   });
+
+  if (uiCheck) {
+    setInterval(() => {
+      let on = false;
+      try { on = uiCheck(); } catch { /* DOM in flux */ }
+      if (on) {
+        uiOffSince = 0;
+        if (!uiInCall) { uiInCall = true; recompute(); }
+      } else if (uiInCall) {
+        // Short debounce: the controls bar re-renders when layouts change.
+        if (!uiOffSince) uiOffSince = Date.now();
+        else if (Date.now() - uiOffSince >= UI_GRACE_MS) { uiInCall = false; recompute(); }
+      }
+    }, 1000);
+  }
 
   window.addEventListener('pagehide', () => { if (rec) stop(); });
 })();

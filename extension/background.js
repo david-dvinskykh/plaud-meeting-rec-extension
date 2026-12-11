@@ -157,7 +157,7 @@ async function startRecording({ tabId, title, mic }) {
   const startedAt = Date.now();
   const rec = {
     id: newId(),
-    title: (title && title.trim()) || defaultTitle(platform ? platform.name : host, new Date(startedAt), tab.title),
+    title: (title && title.trim()) || defaultTitle(platform ? platform.name : host, new Date(startedAt), tab.title, tab.url),
     platform: platform ? platform.id : 'other',
     platformName: platform ? platform.name : host,
     startedAt,
@@ -273,7 +273,7 @@ async function startAutoRecording(tab) {
   const startedAt = Date.now();
   const rec = {
     id: newId(),
-    title: defaultTitle(platform.name, new Date(startedAt), tab.title),
+    title: defaultTitle(platform.name, new Date(startedAt), tab.title, tab.url),
     platform: platform.id,
     platformName: platform.name,
     startedAt,
