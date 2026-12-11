@@ -1,0 +1,13 @@
+{
+  "name": "plaud-meeting-rec-extension",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Chrome extension that records web meetings and uploads them to Plaud.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check extension/background.js && node --check extension/offscreen/offscreen.js && node --check extension/popup/popup.js && node --check extension/options/options.js && node --check extension/content/content.js && node --check extension/content/auto-rec.js && node --check extension/content/page-tap.js",
+    "zip": "cd extension && zip -r ../plaud-meeting-recorder.zip . -x '*.DS_Store'"
+  },
+  "engines": { "node": ">=20" }
+}

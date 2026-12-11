@@ -1,0 +1,298 @@
+{
+  "extName": {
+    "message": "Plaud Meeting Recorder"
+  },
+  "extDescription": {
+    "message": "Запись встреч в Google Meet, Zoom, Teams и других веб-платформах (звук вкладки + микрофон) с загрузкой в Plaud."
+  },
+  "actionTitle": {
+    "message": "Записать эту встречу в Plaud"
+  },
+  "cmdToggle": {
+    "message": "Начать или остановить запись текущей вкладки"
+  },
+  "badgeRecording": {
+    "message": "Идёт запись: $ARG$",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsTitle": {
+    "message": "Настройки"
+  },
+  "titleLabel": {
+    "message": "Название записи"
+  },
+  "titlePlaceholder": {
+    "message": "Автоматически: платформа + дата"
+  },
+  "micLabel": {
+    "message": "Записывать и мой микрофон"
+  },
+  "startBtn": {
+    "message": "Начать запись"
+  },
+  "stopBtn": {
+    "message": "Остановить и сохранить"
+  },
+  "shortcutHint": {
+    "message": "Горячая клавиша: Alt+Shift+R — начать/остановить запись текущей вкладки."
+  },
+  "tabInfo": {
+    "message": "Вкладка: $ARG$",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "tabNotRecordable": {
+    "message": "Эту вкладку нельзя записать. Откройте вкладку со встречей и попробуйте снова."
+  },
+  "recentTitle": {
+    "message": "Записи"
+  },
+  "noRecordings": {
+    "message": "Записей пока нет."
+  },
+  "retryAll": {
+    "message": "Загрузить все ожидающие"
+  },
+  "recovered": {
+    "message": "восстановлена после сбоя"
+  },
+  "micOn": {
+    "message": "Микрофон тоже записывается."
+  },
+  "micOff": {
+    "message": "Записывается только звук вкладки."
+  },
+  "micFailed": {
+    "message": "Микрофон недоступен: записывается только звук вкладки."
+  },
+  "micNotGranted": {
+    "message": "Доступ к микрофону ещё не выдан."
+  },
+  "micGranted": {
+    "message": "Доступ к микрофону выдан."
+  },
+  "grantMic": {
+    "message": "Разрешить микрофон"
+  },
+  "micMissingTitle": {
+    "message": "Микрофон не записывается"
+  },
+  "micMissingBody": {
+    "message": "Пишется только звук вкладки. Откройте настройки расширения и разрешите микрофон."
+  },
+  "plaudConnected": {
+    "message": "Plaud: подключено через вашу сессию web.plaud.ai"
+  },
+  "plaudConnectedManual": {
+    "message": "Plaud: подключено вручную введённым токеном"
+  },
+  "plaudUnverified": {
+    "message": "Plaud: сессия найдена, но не проверена."
+  },
+  "plaudNotConnected": {
+    "message": "Plaud: не подключено. Откройте web.plaud.ai и войдите."
+  },
+  "plaudOpen": {
+    "message": "Открыть web.plaud.ai"
+  },
+  "plaudCheck": {
+    "message": "Проверить"
+  },
+  "stRecording": {
+    "message": "Идёт запись…"
+  },
+  "stPending": {
+    "message": "Ждёт загрузки"
+  },
+  "stUploading": {
+    "message": "Загружается в Plaud…"
+  },
+  "stUploaded": {
+    "message": "Загружено в Plaud"
+  },
+  "stFailed": {
+    "message": "Ошибка загрузки"
+  },
+  "stNeedsLogin": {
+    "message": "Ждёт входа в Plaud"
+  },
+  "actUpload": {
+    "message": "Загрузить в Plaud"
+  },
+  "actRetry": {
+    "message": "Повторить"
+  },
+  "actDownload": {
+    "message": "Скачать MP3"
+  },
+  "actOpenPlaud": {
+    "message": "Открыть Plaud"
+  },
+  "actDelete": {
+    "message": "Удалить"
+  },
+  "actDeleteConfirm": {
+    "message": "Нажмите ещё раз для удаления"
+  },
+  "toastStarted": {
+    "message": "Запись началась."
+  },
+  "toastStopped": {
+    "message": "Запись остановлена и сохранена."
+  },
+  "stopReasonTabClosed": {
+    "message": "(вкладка закрыта)"
+  },
+  "toastMeetingDetected": {
+    "message": "Открыта встреча $ARG$. Чтобы записать её, нажмите на иконку расширения или Alt+Shift+R.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "uploadOkTitle": {
+    "message": "Загружено в Plaud"
+  },
+  "uploadOkBody": {
+    "message": "«$ARG$» теперь в вашей библиотеке Plaud.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "retryOkBody": {
+    "message": "Загружено записей: $ARG$.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "uploadFailTitle": {
+    "message": "Не удалось загрузить в Plaud"
+  },
+  "uploadFailBody": {
+    "message": "$ARG$. Запись сохранена; загрузка повторится автоматически, или скачайте MP3.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "uploadNeedsLoginTitle": {
+    "message": "Войдите в Plaud"
+  },
+  "uploadNeedsLoginBody": {
+    "message": "Откройте web.plaud.ai и войдите. Запись загрузится автоматически."
+  },
+  "errTitle": {
+    "message": "Plaud Meeting Recorder"
+  },
+  "errGeneric": {
+    "message": "Что-то пошло не так."
+  },
+  "errAlreadyRecording": {
+    "message": "Запись уже идёт."
+  },
+  "errCapture": {
+    "message": "Не удалось захватить вкладку. Нажмите на иконку расширения на вкладке встречи и попробуйте снова"
+  },
+  "errEmpty": {
+    "message": "Звук не записался."
+  },
+  "errNeedLogin": {
+    "message": "Нет сессии Plaud"
+  },
+  "errDeleteWhileRecording": {
+    "message": "Сначала остановите запись."
+  },
+  "optRecording": {
+    "message": "Запись"
+  },
+  "optMicDefault": {
+    "message": "По умолчанию записывать мой микрофон"
+  },
+  "optDetect": {
+    "message": "Показывать подсказку, когда открыта страница встречи"
+  },
+  "optShortcut": {
+    "message": "Горячая клавиша старт/стоп: Alt+Shift+R."
+  },
+  "optShortcutChange": {
+    "message": "Изменить горячую клавишу"
+  },
+  "optUpload": {
+    "message": "Загрузка"
+  },
+  "optAutoUpload": {
+    "message": "Автоматически загружать в Plaud после остановки записи"
+  },
+  "optLocalCopy": {
+    "message": "Дополнительно сохранять MP3 в Загрузки"
+  },
+  "optPlaud": {
+    "message": "Аккаунт Plaud"
+  },
+  "optPlaudHelp": {
+    "message": "Расширение использует вашу сессию web.plaud.ai. Достаточно открыть web.plaud.ai раз за сессию браузера; пароль не хранится."
+  },
+  "optAdvanced": {
+    "message": "Дополнительно"
+  },
+  "optManualToken": {
+    "message": "Токен Plaud вручную (необязательно)"
+  },
+  "optManualTokenHelp": {
+    "message": "Только если автоматический захват не работает. Хранится локально в этом браузере."
+  },
+  "optApiBase": {
+    "message": "Свой адрес API Plaud (необязательно)"
+  },
+  "optApiBaseHelp": {
+    "message": "Оставьте пустым: регион определяется автоматически."
+  },
+  "optSaved": {
+    "message": "Сохранено"
+  },
+  "permTitle": {
+    "message": "Разрешите микрофон"
+  },
+  "permBody": {
+    "message": "Chrome спросит один раз. Микрофон используется только во время записи встречи, чтобы записать ваш голос."
+  },
+  "permGranted": {
+    "message": "Готово. Вкладку можно закрыть."
+  },
+  "permDenied": {
+    "message": "Доступ не выдан. Разрешите микрофон в настройках сайта и попробуйте снова."
+  },
+  "toastAutoStarted": {
+    "message": "Встреча началась, запись включилась автоматически. Остановить: иконка расширения или Alt+Shift+R."
+  },
+  "toastMeetingDetectedAuto": {
+    "message": "Открыта встреча $ARG$. Запись начнётся сама, когда вы подключитесь.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "stopReasonCallEnded": {
+    "message": "(встреча завершилась)"
+  },
+  "optAutoRecord": {
+    "message": "Автоматически записывать встречу, когда вы к ней подключаетесь"
+  },
+  "optAutoRecordHelp": {
+    "message": "Звук берётся из самой встречи: голоса участников и ваш микрофон в том виде, в каком его слышат другие (с выключенным микрофоном вас не слышно и в записи). Работает в веб-версиях Google Meet, Zoom, Teams и других звонках на WebRTC."
+  }
+}
