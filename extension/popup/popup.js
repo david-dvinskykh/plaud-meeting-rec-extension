@@ -26,7 +26,8 @@ async function call(message) {
 async function readMicPermission() {
   try {
     const status = await navigator.permissions.query({ name: 'microphone' });
-    micPermission = status.state;
+    const { micWorked = false } = await chrome.storage.local.get('micWorked');
+    micPermission = status.state === 'prompt' && micWorked ? 'granted' : status.state;
     status.onchange = () => { micPermission = status.state; renderMicBar(); };
   } catch {
     micPermission = 'prompt';

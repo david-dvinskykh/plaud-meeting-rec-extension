@@ -107,7 +107,7 @@ test('uploadMp3 runs the v4 flow: create → PUT parts → merge-part → confir
     upload_id: 'up-1', parts: [{ part_number: 1, etag: 'etag-1' }, { part_number: 2, etag: 'etag-2' }],
   });
   assert.deepEqual(JSON.parse(calls[4].body), {
-    upload_id: 'up-1', file_name: 'Weekly sync', start_time: 1765400000000, file_id: 'a_1',
+    upload_id: 'up-1', file_name: 'Weekly sync', start_time: 1765400000000, scene_source: 101, file_id: 'a_1',
   });
   assert.deepEqual(phases, ['presign', 'upload', 'upload', 'merge', 'done']);
 });

@@ -14,7 +14,7 @@
 //        (application/octet-stream, answers data.etag).
 //   3. POST /file-app/v4/upload/merge-part   {upload_id, parts:[{part_number, etag}]}
 //   4. POST /file-app/v4/upload/confirm-audio-web
-//        {upload_id, file_id?, file_name, start_time}
+//        {upload_id, file_id?, file_name, start_time, scene_source: 101}
 //        -> data {file_id, node_id, folder_node_id, task_status, ...}
 //
 // Every call carries the session token plus the workspace scope headers
@@ -23,6 +23,9 @@
 // fallback for accounts that still answer 404 on the v4 endpoints.
 //
 // These endpoints are unofficial and may change without notice.
+
+/** scene_source value web.plaud.ai sends to confirm-audio-web (observed in build 4.48). */
+export const SCENE_SOURCE_WEB = 101;
 
 export const DEFAULT_API_BASE = 'https://api.plaud.ai';
 
@@ -266,7 +269,11 @@ export class PlaudClient {
     await this.request('POST', '/file-app/v4/upload/merge-part', { upload_id: uploadId, parts });
 
     const start = Number.isFinite(startTime) ? Math.round(startTime) : Date.now();
-    const confirmBody = { upload_id: uploadId, file_name: title, start_time: start };
+    // web.plaud.ai 4.48 always sends scene_source 101 (its web-import constant);
+    // the server rejects the confirm with status -1800406 when it is missing.
+    const confirmBody = {
+      upload_id: uploadId, file_name: title, start_time: start, scene_source: SCENE_SOURCE_WEB,
+    };
     if (fileId) confirmBody.file_id = fileId;
     let confirmed = await this.request('POST', '/file-app/v4/upload/confirm-audio-web', confirmBody,
       { okStatuses: null });

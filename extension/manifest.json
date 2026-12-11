@@ -3,7 +3,7 @@
   "name": "__MSG_extName__",
   "short_name": "Plaud Rec",
   "description": "__MSG_extDescription__",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "default_locale": "en",
   "minimum_chrome_version": "116",
   "icons": {
@@ -60,7 +60,34 @@
         "https://app.slack.com/*",
         "https://web.telegram.org/*"
       ],
-      "js": ["content/content.js"],
+      "js": [
+        "content/page-tap.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://meet.google.com/*",
+        "https://*.zoom.us/*",
+        "https://*.zoom.com/*",
+        "https://teams.microsoft.com/*",
+        "https://teams.live.com/*",
+        "https://teams.cloud.microsoft/*",
+        "https://*.webex.com/*",
+        "https://meet.jit.si/*",
+        "https://8x8.vc/*",
+        "https://*.whereby.com/*",
+        "https://discord.com/*",
+        "https://app.slack.com/*",
+        "https://web.telegram.org/*"
+      ],
+      "js": [
+        "vendor/lame.min.js",
+        "content/content.js",
+        "content/auto-rec.js"
+      ],
       "run_at": "document_idle"
     }
   ],

@@ -274,5 +274,25 @@
   },
   "permDenied": {
     "message": "Access was not granted. Allow the microphone in the site settings and try again."
+  },
+  "toastAutoStarted": {
+    "message": "Meeting started, recording turned on automatically. To stop: extension icon or Alt+Shift+R."
+  },
+  "toastMeetingDetectedAuto": {
+    "message": "$ARG$ meeting open. Recording starts by itself when you join.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "stopReasonCallEnded": {
+    "message": "(meeting ended)"
+  },
+  "optAutoRecord": {
+    "message": "Record meetings automatically when you join them"
+  },
+  "optAutoRecordHelp": {
+    "message": "Audio comes from the meeting itself: the other participants and your microphone as others hear it (when you are muted you are silent in the recording too). Works in the web versions of Google Meet, Zoom, Teams and other WebRTC calls."
   }
 }

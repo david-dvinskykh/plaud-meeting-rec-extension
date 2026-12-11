@@ -5,7 +5,7 @@ import {
   PlaudClient, PlaudError, bareToken, normalizeBase, readPlaudSessionFromStorage,
 } from './lib/plaud.js';
 import {
-  newId, putRecording, getRecording, updateRecording, listRecordings, getBlob, deleteRecording,
+  newId, putRecording, getRecording, updateRecording, listRecordings, getBlob, deleteRecording, addChunk,
 } from './lib/db.js';
 
 const OFFSCREEN_URL = 'offscreen/offscreen.html';
@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   micDefault: true,
   saveLocalCopy: false,
   detectMeetings: true,
+  autoRecord: true,
   apiBase: '',
   manualToken: '',
 };
@@ -182,6 +183,9 @@ async function startRecording({ tabId, title, mic }) {
   }
 
   const state = { recId: rec.id, tabId, title: rec.title, startedAt, mic: useMic, micOk: res.micOk };
+  // "Allow while visiting" grants do not show as granted in permissions.query;
+  // remember that the microphone really worked so the popup stops asking.
+  if (useMic) await chrome.storage.local.set({ micWorked: !!res.micOk });
   await setState(state);
   await refreshBadge();
   await toast(tabId, msg('toastStarted'), 'start');
@@ -191,14 +195,25 @@ async function startRecording({ tabId, title, mic }) {
   return state;
 }
 
-async function stopRecording(reason = 'user') {
+let stopping = null;
+function stopRecording(reason = 'user') {
+  if (!stopping) stopping = doStopRecording(reason).finally(() => { stopping = null; });
+  return stopping;
+}
+
+async function doStopRecording(reason) {
   const state = await getState();
   if (!state) return null;
   let res;
-  try {
-    res = await toOffscreen({ type: 'stop' });
-  } catch (e) {
-    res = { ok: false, error: e.message };
+  if (state.mode === 'page') {
+    res = await stopPageRecording(state);
+    if (reason === 'user' || reason === 'shortcut') await suppressAuto(state.tabId, true);
+  } else {
+    try {
+      res = await toOffscreen({ type: 'stop' });
+    } catch (e) {
+      res = { ok: false, error: e.message };
+    }
   }
   await setState(null);
 
@@ -213,7 +228,8 @@ async function stopRecording(reason = 'user') {
     rec = await updateRecording(state.recId, { status: 'pending', durationMs, size });
   }
   await refreshBadge();
-  const why = reason === 'tab-closed' ? msg('stopReasonTabClosed') : '';
+  const why = reason === 'tab-closed' ? msg('stopReasonTabClosed')
+    : reason === 'call-ended' ? msg('stopReasonCallEnded') : '';
   await toast(state.tabId, `${msg('toastStopped')} ${why}`.trim(), 'stop');
 
   const settings = await getSettings();
@@ -228,10 +244,121 @@ async function stopRecording(reason = 'user') {
   return rec;
 }
 
+// ---------------------------------------------------------------------------
+// Automatic recording: the content scripts tap the meeting's own WebRTC audio
+// (tabCapture needs a user gesture, so it cannot start on its own) and stream
+// MP3 chunks here over a port named "page-rec:<recId>".
+
+const pagePorts = new Map(); // recId -> { port, seq, size, samples, sampleRate, level, ended }
+
+async function suppressAuto(tabId, on) {
+  const { autoSuppressed = [] } = await chrome.storage.session.get('autoSuppressed');
+  const set = new Set(autoSuppressed);
+  if (on) set.add(tabId); else set.delete(tabId);
+  await chrome.storage.session.set({ autoSuppressed: [...set] });
+}
+
+async function isAutoSuppressed(tabId) {
+  const { autoSuppressed = [] } = await chrome.storage.session.get('autoSuppressed');
+  return autoSuppressed.includes(tabId);
+}
+
+async function startAutoRecording(tab) {
+  const settings = await getSettings();
+  if (!settings.autoRecord) return { record: false };
+  const platform = detectPlatform(tab.url || '');
+  if (!platform) return { record: false };
+  if (await getState()) return { record: false };
+  if (await isAutoSuppressed(tab.id)) return { record: false };
+  const startedAt = Date.now();
+  const rec = {
+    id: newId(),
+    title: defaultTitle(platform.name, new Date(startedAt), tab.title),
+    platform: platform.id,
+    platformName: platform.name,
+    startedAt,
+    durationMs: 0,
+    size: 0,
+    status: 'recording',
+    mic: settings.micDefault,
+    auto: true,
+    attempts: 0,
+  };
+  await putRecording(rec);
+  const state = {
+    recId: rec.id, tabId: tab.id, title: rec.title, startedAt, mic: settings.micDefault, micOk: true, mode: 'page',
+  };
+  await setState(state);
+  await refreshBadge();
+  return { record: true, recId: rec.id, mic: settings.micDefault };
+}
+
+function stopPageRecording(state) {
+  const entry = pagePorts.get(state.recId);
+  const result = () => {
+    const e = pagePorts.get(state.recId) || entry || {};
+    pagePorts.delete(state.recId);
+    const durationMs = e.sampleRate ? Math.round((e.samples / e.sampleRate) * 1000) : Date.now() - state.startedAt;
+    return { ok: true, durationMs, size: e.size || 0 };
+  };
+  if (!entry || entry.ended) return Promise.resolve(result());
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(result()), 6000);
+    entry.onEnd = () => { clearTimeout(timer); resolve(result()); };
+    try { entry.port.postMessage({ type: 'stop' }); } catch { clearTimeout(timer); resolve(result()); }
+  });
+}
+
+chrome.runtime.onConnect.addListener((port) => {
+  const m = /^page-rec:(.+)$/.exec(port.name || '');
+  if (!m) return;
+  const recId = m[1];
+  const entry = { port, seq: 0, size: 0, samples: 0, sampleRate: 0, level: 0, ended: false, writing: Promise.resolve() };
+  pagePorts.set(recId, entry);
+  keepAlive(true);
+  const end = async (why) => {
+    if (entry.ended) return;
+    entry.ended = true;
+    keepAlive(false);
+    await entry.writing;
+    if (entry.onEnd) { entry.onEnd(); return; }
+    // Ended by the page (call over, tab navigated away): finalize here.
+    const state = await getState();
+    if (state && state.recId === recId) await stopRecording(why);
+    else pagePorts.delete(recId);
+  };
+  port.onMessage.addListener((data) => {
+    if (!data) return;
+    if (data.type === 'started') {
+      entry.sampleRate = data.sampleRate;
+      const tabId = port.sender && port.sender.tab && port.sender.tab.id;
+      toast(tabId, msg('toastAutoStarted'), 'start')
+        .catch(() => {});
+    } else if (data.type === 'chunk') {
+      entry.samples = data.samples;
+      entry.sampleRate = data.sampleRate || entry.sampleRate;
+      entry.level = data.peak || 0;
+      if (data.data) {
+        const bin = atob(data.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        entry.size += bytes.length;
+        const seq = entry.seq++;
+        entry.writing = entry.writing.then(() => addChunk(recId, seq, bytes.buffer))
+          .catch((e) => console.error('chunk write failed', e));
+      }
+    } else if (data.type === 'end') {
+      end('call-ended');
+    }
+  });
+  port.onDisconnect.addListener(() => end('call-ended'));
+});
+
 /** Recovers a recording interrupted by a browser crash or extension reload. */
 async function recoverInterrupted() {
   const state = await getState();
-  if (!state || await hasOffscreen()) return;
+  if (!state) return;
+  if (state.mode === 'page' ? pagePorts.has(state.recId) : await hasOffscreen()) return;
   await setState(null);
   const blob = await getBlob(state.recId);
   await updateRecording(state.recId, blob.size
@@ -491,6 +618,7 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 });
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
+  suppressAuto(tabId, false).catch(() => {});
   const state = await getState();
   if (state && state.tabId === tabId) await stopRecording('tab-closed');
 });
@@ -523,7 +651,15 @@ async function handleMessage(message, sender) {
     case 'get-state': {
       const recording = await getState();
       let live = null;
-      if (recording && await hasOffscreen()) live = await toOffscreen({ type: 'status' }).catch(() => null);
+      if (recording && recording.mode === 'page') {
+        const e = pagePorts.get(recording.recId);
+        live = e ? {
+          recording: true, level: e.level,
+          durationMs: e.sampleRate ? Math.round((e.samples / e.sampleRate) * 1000) : Date.now() - recording.startedAt,
+        } : null;
+      } else if (recording && await hasOffscreen()) {
+        live = await toOffscreen({ type: 'status' }).catch(() => null);
+      }
       return {
         recording, live,
         plaud: await plaudStatus(),
@@ -553,6 +689,15 @@ async function handleMessage(message, sender) {
     case 'retry-all':
       await retryWaiting();
       return { ok: true };
+    case 'auto-call': {
+      const tab = sender.tab;
+      if (!tab) return { record: false };
+      if (!message.active) {
+        await suppressAuto(tab.id, false);
+        return { ok: true };
+      }
+      return startAutoRecording(tab);
+    }
     case 'meeting-detected': {
       const settings = await getSettings();
       const recording = await getState();
@@ -560,7 +705,8 @@ async function handleMessage(message, sender) {
       return {
         show: !!platform && settings.detectMeetings && !recording,
         platform: platform && platform.name,
-        text: platform ? msg('toastMeetingDetected', [platform.name]) : '',
+        text: platform
+          ? msg(settings.autoRecord ? 'toastMeetingDetectedAuto' : 'toastMeetingDetected', [platform.name]) : '',
       };
     }
     default:

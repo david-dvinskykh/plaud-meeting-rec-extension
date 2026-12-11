@@ -2,9 +2,9 @@ import { t, localize } from '../lib/i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = {
-  autoUpload: true, micDefault: true, saveLocalCopy: false, detectMeetings: true, apiBase: '', manualToken: '',
+  autoUpload: true, micDefault: true, saveLocalCopy: false, detectMeetings: true, autoRecord: true, apiBase: '', manualToken: '',
 };
-const CHECKS = ['autoUpload', 'micDefault', 'saveLocalCopy', 'detectMeetings'];
+const CHECKS = ['autoUpload', 'micDefault', 'saveLocalCopy', 'detectMeetings', 'autoRecord'];
 const TEXTS = ['apiBase', 'manualToken'];
 
 let savedTimer = null;
