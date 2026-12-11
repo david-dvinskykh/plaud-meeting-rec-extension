@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 body { width: 360px; padding: 12px 14px 14px; }
 header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 header h1 { flex: 1; }
