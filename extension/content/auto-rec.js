@@ -45,9 +45,12 @@
       port.postMessage({
         type: 'chunk', data: len ? toBase64(bytes) : '', samples: enc.samples,
         sampleRate: enc.sampleRate, peak: enc.peak,
+        remotePeak: enc.remotePeak, localPeak: enc.localPeak, remoteTracks: enc.remoteTracks,
       });
     } catch { /* port gone */ }
     enc.peak = 0;
+    enc.remotePeak = 0;
+    enc.localPeak = 0;
   }
 
   function finish() {
@@ -101,7 +104,7 @@
         if (!port) { ctl({ type: 'stop' }); break; }
         enc = {
           encoder: new lamejs.Mp3Encoder(1, m.sampleRate, KBPS),
-          pending: [], samples: 0, peak: 0, sampleRate: m.sampleRate, timer: null,
+          pending: [], samples: 0, peak: 0, remotePeak: 0, localPeak: 0, remoteTracks: 0, sampleRate: m.sampleRate, timer: null,
         };
         enc.timer = setInterval(() => flush(false), FLUSH_MS);
         port.postMessage({ type: 'started', sampleRate: m.sampleRate, remote: m.remote, local: m.local });
@@ -110,6 +113,9 @@
         if (!enc) break;
         enc.samples += m.pcm.length;
         if (m.peak > enc.peak) enc.peak = m.peak;
+        if (m.remotePeak > enc.remotePeak) enc.remotePeak = m.remotePeak;
+        if (m.localPeak > enc.localPeak) enc.localPeak = m.localPeak;
+        if (m.remoteTracksLive > enc.remoteTracks) enc.remoteTracks = m.remoteTracksLive;
         {
           const mp3 = enc.encoder.encodeBuffer(m.pcm);
           if (mp3.length) enc.pending.push(mp3);

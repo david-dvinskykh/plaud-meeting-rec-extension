@@ -27,8 +27,12 @@ async function readMicPermission() {
   try {
     const status = await navigator.permissions.query({ name: 'microphone' });
     const { micWorked = false } = await chrome.storage.local.get('micWorked');
-    micPermission = status.state === 'prompt' && micWorked ? 'granted' : status.state;
-    status.onchange = () => { micPermission = status.state; renderMicBar(); };
+    // The popup's own permission state is not reliable: "Allow while visiting"
+    // grants and the meeting page's microphone (used by auto-recording) both
+    // leave it at 'prompt' or 'denied' here. A recording that already captured
+    // the microphone is the real evidence.
+    micPermission = micWorked ? 'granted' : status.state;
+    status.onchange = () => { micPermission = micWorked ? 'granted' : status.state; renderMicBar(); };
   } catch {
     micPermission = 'prompt';
   }

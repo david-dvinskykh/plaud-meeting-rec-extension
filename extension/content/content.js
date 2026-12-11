@@ -67,8 +67,13 @@
     return root;
   }
 
+  // The sticky "meeting detected" hint is only useful until something
+  // happens: any later toast (recording started, saved, error) replaces it.
+  let stickyDismiss = null;
+
   function showToast(text, kind = 'info', { sticky = false } = {}) {
     const r = ensureRoot();
+    if (stickyDismiss) { stickyDismiss(); stickyDismiss = null; }
     const el = document.createElement('div');
     el.className = 'toast';
     el.style.setProperty('--c', COLORS[kind] || COLORS.info);
@@ -96,7 +101,8 @@
       el.classList.remove('show');
       setTimeout(() => el.remove(), 250);
     }
-    if (!sticky) timer = setTimeout(dismiss, kind === 'error' ? 12000 : 6000);
+    if (sticky) stickyDismiss = dismiss;
+    else timer = setTimeout(dismiss, kind === 'error' ? 12000 : 6000);
   }
 
   chrome.runtime.onMessage.addListener((message) => {

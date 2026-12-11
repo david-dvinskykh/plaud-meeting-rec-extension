@@ -40,6 +40,9 @@
   const peers = new Set();
   const remoteTracks = new Set();
   const localTracks = new Set();
+  // Audio of the user's own screen/tab share: the other participants hear it,
+  // so it is recorded like their voices, whatever the microphone setting.
+  const shareTracks = new Set();
   let active = false;
   let inactiveTimer = null;
   let rec = null; // { ctx, mix, proc, sources: Map<track, node>, mic }
@@ -76,6 +79,7 @@
 
   function addTrack(track, set) {
     if (!track || track.kind !== 'audio' || set.has(track)) return;
+    if (set === localTracks && shareTracks.has(track)) return;
     set.add(track);
     track.addEventListener('ended', () => {
       set.delete(track);
@@ -128,6 +132,15 @@
     };
   }
 
+  if (md && typeof md.getDisplayMedia === 'function') {
+    const gdm = md.getDisplayMedia.bind(md);
+    md.getDisplayMedia = async function (constraints) {
+      const stream = await gdm(constraints);
+      try { for (const t of stream.getAudioTracks()) addTrack(t, shareTracks); } catch { /* ignore */ }
+      return stream;
+    };
+  }
+
   if (window.RTCRtpSender && RTCRtpSender.prototype.replaceTrack) {
     const replace = RTCRtpSender.prototype.replaceTrack;
     RTCRtpSender.prototype.replaceTrack = function (track) {
@@ -141,8 +154,20 @@
     if (!rec || rec.sources.has(track) || track.readyState !== 'live') return;
     if (localTracks.has(track) && !rec.mic) return;
     try {
-      const node = rec.ctx.createMediaStreamSource(new MediaStream([track]));
-      node.connect(rec.mix);
+      const stream = new MediaStream([track]);
+      // Chrome delivers silence from a remote WebRTC track to Web Audio unless
+      // a media element is also consuming it; a muted element is enough.
+      let sink = null;
+      if (!localTracks.has(track)) {
+        sink = new Audio();
+        sink.muted = true;
+        sink.srcObject = stream;
+        sink.play().catch(() => {});
+      }
+      const node = rec.ctx.createMediaStreamSource(stream);
+      node.__plaudSink = sink;
+      // Bus "remote" = what the other side says or shares; "local" = own mic.
+      node.connect(localTracks.has(track) ? rec.localBus : rec.remoteBus);
       rec.sources.set(track, node);
     } catch { /* track not usable by Web Audio */ }
   }
@@ -152,6 +177,7 @@
     const node = rec.sources.get(track);
     if (!node) return;
     try { node.disconnect(); } catch { /* ignore */ }
+    if (node.__plaudSink) { node.__plaudSink.srcObject = null; }
     rec.sources.delete(track);
   }
 
@@ -162,6 +188,22 @@
     mix.channelCount = 1;
     mix.channelCountMode = 'explicit';
     mix.channelInterpretation = 'speakers';
+    // Separate buses for the other participants and the user's microphone,
+    // so the level of each side can be checked on its own.
+    const remoteBus = ctx.createGain();
+    const localBus = ctx.createGain();
+    const remoteMeter = ctx.createAnalyser();
+    const localMeter = ctx.createAnalyser();
+    remoteMeter.fftSize = localMeter.fftSize = 4096;
+    remoteBus.connect(mix); remoteBus.connect(remoteMeter);
+    localBus.connect(mix); localBus.connect(localMeter);
+    const meterBuf = new Float32Array(4096);
+    const meterPeak = (an) => {
+      an.getFloatTimeDomainData(meterBuf);
+      let p = 0;
+      for (let i = 0; i < meterBuf.length; i++) { const a = Math.abs(meterBuf[i]); if (a > p) p = a; }
+      return p;
+    };
     // ScriptProcessor needs no module URL, so it works under any page CSP.
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     proc.onaudioprocess = (ev) => {
@@ -174,13 +216,18 @@
         if (a > peak) peak = a;
         pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
       }
-      window.postMessage({ [TAG]: 'tap', type: 'pcm', pcm, peak }, location.origin, [pcm.buffer]);
+      const remotePeak = meterPeak(remoteMeter);
+      const localPeak = meterPeak(localMeter);
+      const remoteTracksLive = [...rec.sources.keys()].filter((t) => remoteTracks.has(t)).length;
+      window.postMessage({ [TAG]: 'tap', type: 'pcm', pcm, peak, remotePeak, localPeak, remoteTracksLive },
+        location.origin, [pcm.buffer]);
     };
     mix.connect(proc);
     proc.connect(ctx.destination); // output stays silent; needed for the callback to run
-    rec = { ctx, mix, proc, sources: new Map(), mic: !!mic };
+    rec = { ctx, mix, remoteBus, localBus, proc, sources: new Map(), mic: !!mic };
     for (const t of remoteTracks) attachTrack(t);
     for (const t of localTracks) attachTrack(t);
+    for (const t of shareTracks) attachTrack(t);
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     post({ type: 'started', sampleRate: ctx.sampleRate, remote: remoteTracks.size, local: rec.mic ? localTracks.size : 0 });
   }
@@ -189,8 +236,11 @@
     const r = rec;
     rec = null;
     if (!r) { post({ type: 'stopped' }); return; }
-    try { r.proc.onaudioprocess = null; r.proc.disconnect(); r.mix.disconnect(); } catch { /* ignore */ }
-    for (const node of r.sources.values()) { try { node.disconnect(); } catch { /* ignore */ } }
+    try { r.proc.onaudioprocess = null; r.proc.disconnect(); r.mix.disconnect(); r.remoteBus.disconnect(); r.localBus.disconnect(); } catch { /* ignore */ }
+    for (const node of r.sources.values()) {
+      try { node.disconnect(); } catch { /* ignore */ }
+      if (node.__plaudSink) node.__plaudSink.srcObject = null;
+    }
     r.ctx.close().catch(() => {});
     post({ type: 'stopped' });
   }
