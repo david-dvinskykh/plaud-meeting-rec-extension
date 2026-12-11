@@ -263,6 +263,27 @@ async function isAutoSuppressed(tabId) {
   return autoSuppressed.includes(tabId);
 }
 
+// Meetings already recorded in this browser session: the "meeting detected"
+// hint is not shown again for them (e.g. on Meet's "You left" screen).
+function meetingKey(url) {
+  try { const u = new URL(url); return u.origin + u.pathname; } catch { return ''; }
+}
+
+async function markRecordedMeeting(url) {
+  const key = meetingKey(url);
+  if (!key) return;
+  const { recordedMeetings = [] } = await chrome.storage.session.get('recordedMeetings');
+  if (!recordedMeetings.includes(key)) {
+    recordedMeetings.push(key);
+    await chrome.storage.session.set({ recordedMeetings: recordedMeetings.slice(-50) });
+  }
+}
+
+async function wasRecordedMeeting(url) {
+  const { recordedMeetings = [] } = await chrome.storage.session.get('recordedMeetings');
+  return recordedMeetings.includes(meetingKey(url));
+}
+
 async function startAutoRecording(tab) {
   const settings = await getSettings();
   if (!settings.autoRecord) return { record: false };
@@ -332,6 +353,11 @@ chrome.runtime.onConnect.addListener((port) => {
     if (data.type === 'started') {
       entry.sampleRate = data.sampleRate;
       const tabId = port.sender && port.sender.tab && port.sender.tab.id;
+      // The page's own microphone track is being recorded, so the popup
+      // must not ask for microphone access.
+      if (data.local > 0) chrome.storage.local.set({ micWorked: true }).catch(() => {});
+      const url = port.sender && port.sender.tab && port.sender.tab.url;
+      if (url) markRecordedMeeting(url).catch(() => {});
       toast(tabId, msg('toastAutoStarted'), 'start')
         .catch(() => {});
     } else if (data.type === 'chunk') {
@@ -701,9 +727,11 @@ async function handleMessage(message, sender) {
     case 'meeting-detected': {
       const settings = await getSettings();
       const recording = await getState();
-      const platform = detectPlatform((sender.tab && sender.tab.url) || message.url || '');
+      const url = (sender.tab && sender.tab.url) || message.url || '';
+      const platform = detectPlatform(url);
+      const recorded = await wasRecordedMeeting(url);
       return {
-        show: !!platform && settings.detectMeetings && !recording,
+        show: !!platform && settings.detectMeetings && !recording && !recorded,
         platform: platform && platform.name,
         text: platform
           ? msg(settings.autoRecord ? 'toastMeetingDetectedAuto' : 'toastMeetingDetected', [platform.name]) : '',
