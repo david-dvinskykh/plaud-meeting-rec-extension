@@ -1,0 +1,298 @@
+{
+  "extName": {
+    "message": "Plaud Meeting Recorder"
+  },
+  "extDescription": {
+    "message": "Record Google Meet, Zoom, Teams and other web meetings (tab audio + microphone) and upload them to Plaud."
+  },
+  "actionTitle": {
+    "message": "Record this meeting to Plaud"
+  },
+  "cmdToggle": {
+    "message": "Start or stop recording the current tab"
+  },
+  "badgeRecording": {
+    "message": "Recording: $ARG$",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsTitle": {
+    "message": "Settings"
+  },
+  "titleLabel": {
+    "message": "Recording title"
+  },
+  "titlePlaceholder": {
+    "message": "Automatic: platform + date"
+  },
+  "micLabel": {
+    "message": "Also record my microphone"
+  },
+  "startBtn": {
+    "message": "Start recording"
+  },
+  "stopBtn": {
+    "message": "Stop and save"
+  },
+  "shortcutHint": {
+    "message": "Shortcut: Alt+Shift+R starts and stops recording on the current tab."
+  },
+  "tabInfo": {
+    "message": "Tab: $ARG$",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "tabNotRecordable": {
+    "message": "This tab can't be recorded. Open the meeting tab and try again."
+  },
+  "recentTitle": {
+    "message": "Recordings"
+  },
+  "noRecordings": {
+    "message": "No recordings yet."
+  },
+  "retryAll": {
+    "message": "Upload all waiting"
+  },
+  "recovered": {
+    "message": "recovered after interruption"
+  },
+  "micOn": {
+    "message": "Microphone is recorded too."
+  },
+  "micOff": {
+    "message": "Only the tab audio is recorded."
+  },
+  "micFailed": {
+    "message": "Microphone unavailable: only the tab audio is recorded."
+  },
+  "micNotGranted": {
+    "message": "Microphone access is not granted yet."
+  },
+  "micGranted": {
+    "message": "Microphone access is granted."
+  },
+  "grantMic": {
+    "message": "Allow microphone"
+  },
+  "micMissingTitle": {
+    "message": "Microphone not recorded"
+  },
+  "micMissingBody": {
+    "message": "Recording only the tab audio. Open the extension settings and allow the microphone."
+  },
+  "plaudConnected": {
+    "message": "Plaud: connected via your web.plaud.ai session"
+  },
+  "plaudConnectedManual": {
+    "message": "Plaud: connected with a manual token"
+  },
+  "plaudUnverified": {
+    "message": "Plaud: session found but not verified."
+  },
+  "plaudNotConnected": {
+    "message": "Plaud: not connected. Open web.plaud.ai and sign in."
+  },
+  "plaudOpen": {
+    "message": "Open web.plaud.ai"
+  },
+  "plaudCheck": {
+    "message": "Check"
+  },
+  "stRecording": {
+    "message": "Recording…"
+  },
+  "stPending": {
+    "message": "Waiting for upload"
+  },
+  "stUploading": {
+    "message": "Uploading to Plaud…"
+  },
+  "stUploaded": {
+    "message": "Uploaded to Plaud"
+  },
+  "stFailed": {
+    "message": "Upload failed"
+  },
+  "stNeedsLogin": {
+    "message": "Waiting for Plaud sign-in"
+  },
+  "actUpload": {
+    "message": "Upload to Plaud"
+  },
+  "actRetry": {
+    "message": "Retry"
+  },
+  "actDownload": {
+    "message": "Download MP3"
+  },
+  "actOpenPlaud": {
+    "message": "Open Plaud"
+  },
+  "actDelete": {
+    "message": "Delete"
+  },
+  "actDeleteConfirm": {
+    "message": "Click again to delete"
+  },
+  "toastStarted": {
+    "message": "Recording started."
+  },
+  "toastStopped": {
+    "message": "Recording stopped and saved."
+  },
+  "stopReasonTabClosed": {
+    "message": "(the tab was closed)"
+  },
+  "toastMeetingDetected": {
+    "message": "$ARG$ meeting open. To record it, click the extension icon or press Alt+Shift+R.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "uploadOkTitle": {
+    "message": "Uploaded to Plaud"
+  },
+  "uploadOkBody": {
+    "message": "\"$ARG$\" is in your Plaud library.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "retryOkBody": {
+    "message": "Recordings uploaded: $ARG$.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "uploadFailTitle": {
+    "message": "Upload to Plaud failed"
+  },
+  "uploadFailBody": {
+    "message": "$ARG$. The recording is kept; it will be retried automatically, or download the MP3.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "uploadNeedsLoginTitle": {
+    "message": "Sign in to Plaud"
+  },
+  "uploadNeedsLoginBody": {
+    "message": "Open web.plaud.ai and sign in. The recording will upload automatically."
+  },
+  "errTitle": {
+    "message": "Plaud Meeting Recorder"
+  },
+  "errGeneric": {
+    "message": "Something went wrong."
+  },
+  "errAlreadyRecording": {
+    "message": "A recording is already in progress."
+  },
+  "errCapture": {
+    "message": "Could not capture this tab. Click the extension icon on the meeting tab and try again"
+  },
+  "errEmpty": {
+    "message": "No audio was captured."
+  },
+  "errNeedLogin": {
+    "message": "No Plaud session"
+  },
+  "errDeleteWhileRecording": {
+    "message": "Stop the recording before deleting it."
+  },
+  "optRecording": {
+    "message": "Recording"
+  },
+  "optMicDefault": {
+    "message": "Record my microphone by default"
+  },
+  "optDetect": {
+    "message": "Show a hint when a meeting page is open"
+  },
+  "optShortcut": {
+    "message": "Start/stop shortcut: Alt+Shift+R."
+  },
+  "optShortcutChange": {
+    "message": "Change shortcut"
+  },
+  "optUpload": {
+    "message": "Upload"
+  },
+  "optAutoUpload": {
+    "message": "Upload to Plaud automatically when a recording stops"
+  },
+  "optLocalCopy": {
+    "message": "Also save an MP3 copy to Downloads"
+  },
+  "optPlaud": {
+    "message": "Plaud account"
+  },
+  "optPlaudHelp": {
+    "message": "The extension uses your signed-in web.plaud.ai session. Open web.plaud.ai once per browser session; no password is stored."
+  },
+  "optAdvanced": {
+    "message": "Advanced"
+  },
+  "optManualToken": {
+    "message": "Manual Plaud token (optional)"
+  },
+  "optManualTokenHelp": {
+    "message": "Only if automatic capture does not work. Stored locally in this browser."
+  },
+  "optApiBase": {
+    "message": "Plaud API host override (optional)"
+  },
+  "optApiBaseHelp": {
+    "message": "Leave empty: the region is detected automatically."
+  },
+  "optSaved": {
+    "message": "Saved"
+  },
+  "permTitle": {
+    "message": "Allow microphone"
+  },
+  "permBody": {
+    "message": "Chrome asks once. The microphone is only used while you record a meeting, to capture your own voice."
+  },
+  "permGranted": {
+    "message": "Done. You can close this tab."
+  },
+  "permDenied": {
+    "message": "Access was not granted. Allow the microphone in the site settings and try again."
+  },
+  "toastAutoStarted": {
+    "message": "Meeting started, recording turned on automatically. To stop: extension icon or Alt+Shift+R."
+  },
+  "toastMeetingDetectedAuto": {
+    "message": "$ARG$ meeting open. Recording starts by itself when you join.",
+    "placeholders": {
+      "arg": {
+        "content": "$1"
+      }
+    }
+  },
+  "stopReasonCallEnded": {
+    "message": "(meeting ended)"
+  },
+  "optAutoRecord": {
+    "message": "Record meetings automatically when you join them"
+  },
+  "optAutoRecordHelp": {
+    "message": "Audio comes from the meeting itself: the other participants and your microphone as others hear it (when you are muted you are silent in the recording too). Works in the web versions of Google Meet, Zoom, Teams and other WebRTC calls."
+  }
+}

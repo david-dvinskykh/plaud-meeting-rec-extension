@@ -1,0 +1,33 @@
+[hidden] { display: none !important; }
+body { width: 360px; padding: 12px 14px 14px; }
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+header h1 { flex: 1; }
+section { margin-bottom: 12px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px;
+  border-radius: 8px; background: var(--card); font-size: 12px; }
+.bar.warn { color: var(--warn); }
+.field { display: block; margin: 8px 0; }
+.field span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.check { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; }
+.big { width: 100%; padding: 10px; font-size: 15px; font-weight: 600; display: flex; gap: 8px;
+  justify-content: center; align-items: center; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; display: inline-block; }
+#start .rec-dot { background: #fff; }
+.live { display: flex; gap: 8px; align-items: center; }
+.live .rec-dot { color: var(--danger); }
+.pulse { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+.timer { font-size: 32px; font-variant-numeric: tabular-nums; font-weight: 600; margin: 6px 0; }
+.meter { height: 6px; border-radius: 3px; background: var(--card); overflow: hidden; margin-bottom: 6px; }
+.meter div { height: 100%; width: 0; background: var(--ok); transition: width .15s linear; }
+.list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+li { padding: 8px 0; border-top: 1px solid var(--line); }
+li .name { font-weight: 600; word-break: break-word; }
+li .meta { font-size: 12px; color: var(--muted); }
+li .status { font-size: 12px; }
+li .status.uploaded { color: var(--ok); }
+li .status.failed, li .status.needs_login { color: var(--danger); }
+li .actions { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 2px; }
+li .actions button { font-size: 12px; }
