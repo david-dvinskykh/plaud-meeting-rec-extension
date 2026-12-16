@@ -113,9 +113,21 @@ export function splitParts(size, count) {
   return ranges;
 }
 
-/** Splits a file into fixed-size chunks, one per presigned URL. */
+/** S3 multipart minimum for every part except the last (5 MiB). */
+export const PLAUD_CHUNK_SIZE = 5 * 1024 * 1024;
+
+/**
+ * Splits a file into fixed-size chunks, one per presigned URL. Without a
+ * chunk_size from the server, Plaud counts parts in 5 MiB chunks
+ * (total_chunks = ceil(size / 5 MiB)); splitting evenly instead makes parts
+ * smaller than S3's 5 MiB minimum and merge-part fails with "internal error".
+ */
 export function chunkRanges(size, count, chunkSize) {
-  if (!chunkSize || chunkSize <= 0) return splitParts(size, count);
+  if (!chunkSize || chunkSize <= 0) {
+    if (count === 1) return splitParts(size, 1);
+    if (Math.ceil(size / PLAUD_CHUNK_SIZE) === count) chunkSize = PLAUD_CHUNK_SIZE;
+    else return splitParts(size, count);
+  }
   const ranges = [];
   for (let i = 0; i < count; i++) {
     const start = i * chunkSize;

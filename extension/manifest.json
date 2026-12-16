@@ -3,7 +3,7 @@
   "name": "__MSG_extName__",
   "short_name": "Plaud Rec",
   "description": "__MSG_extDescription__",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "default_locale": "en",
   "minimum_chrome_version": "116",
   "icons": {

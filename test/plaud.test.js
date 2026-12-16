@@ -246,3 +246,13 @@ test('newPlaudFileId matches the web app format (f_ + UUIDv7 hex, timestamp firs
   assert.equal(id, 'f_01a26583b33a7fffbfffffffffffffff');
   assert.equal(parseInt(id.slice(2, 14), 16), 1796999459642);
 });
+
+test('chunkRanges uses 5 MiB parts when Plaud sends only total_chunks', () => {
+  // Real case: 55,780,992 bytes, create returned 11 part URLs and no chunk_size.
+  const size = 55_780_992;
+  const r = chunkRanges(size, 11, 0);
+  assert.equal(r.length, 11);
+  for (const p of r.slice(0, -1)) assert.equal(p.end - p.start, 5 * 1024 * 1024);
+  assert.equal(r[10].end, size);
+  assert.ok(r[10].end - r[10].start > 0);
+});
