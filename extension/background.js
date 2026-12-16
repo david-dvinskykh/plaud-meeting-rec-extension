@@ -571,6 +571,8 @@ async function uploadRecording(id, { silent = false } = {}) {
       status: isAuth ? 'needs_login' : 'failed',
       error: e.message,
       errorCode: e instanceof PlaudError ? e.code : 'unknown',
+      // Server response (no credentials in it) and failing step, for diagnosis.
+      errorDetail: e instanceof PlaudError ? { step: e.step || null, status: e.status || 0, body: e.body || null } : null,
       attempts: (rec.attempts || 0) + 1,
       progress: 0,
     });

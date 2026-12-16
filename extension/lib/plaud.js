@@ -245,8 +245,25 @@ export class PlaudClient {
   }
 
   async uploadV4(blob, { filename, startTime, onProgress }) {
+    // Label every failure with the step it came from, so an opaque server
+    // message such as "internal error" still says where the upload broke.
+    let step = 'create';
+    try {
+      return await this.uploadV4Steps(blob, { filename, startTime, onProgress }, (s) => { step = s; });
+    } catch (e) {
+      if (e instanceof PlaudError && !e.step) {
+        e.step = step;
+        e.message = `${e.message} [${step}]`;
+      }
+      throw e;
+    }
+  }
+
+  async uploadV4Steps(blob, { filename, startTime, onProgress }, setStep) {
     const title = stripExtension(filename) || 'Meeting';
+    const start = Number.isFinite(startTime) ? Math.round(startTime) : Date.now();
     onProgress({ phase: 'presign', done: 0, total: blob.size });
+    setStep('create');
     const created = await this.request('POST', '/file-app/v4/upload/create', {
       file_name: `${title}.mp3`,
       file_size: blob.size,
@@ -257,7 +274,8 @@ export class PlaudClient {
     let partUrls = data.part_urls;
     if (typeof partUrls === 'string') partUrls = [partUrls];
     const uploadId = data.upload_id;
-    const fileId = data.file_id || newPlaudFileId();
+    // web.plaud.ai derives the id's timestamp from the recording start.
+    const fileId = data.file_id || newPlaudFileId(start);
     if (!Array.isArray(partUrls) || !partUrls.length || !uploadId) {
       throw new PlaudError('Plaud upload/create response is missing part_urls/upload_id', {
         code: 'upload', body: JSON.stringify(created).slice(0, 300),
@@ -271,6 +289,7 @@ export class PlaudClient {
     const parts = [];
     let sent = 0;
     for (const range of ranges) {
+      setStep(`part ${range.partNumber}/${ranges.length}`);
       const chunk = blob.slice(range.start, range.end);
       const etag = await this.putPart(partUrls[range.partNumber - 1], chunk, {
         uploadId, fileId, partNumber: range.partNumber,
@@ -281,9 +300,10 @@ export class PlaudClient {
     }
 
     onProgress({ phase: 'merge', done: blob.size, total: blob.size });
+    setStep('merge');
     await this.request('POST', '/file-app/v4/upload/merge-part', { upload_id: uploadId, parts });
 
-    const start = Number.isFinite(startTime) ? Math.round(startTime) : Date.now();
+    setStep('confirm');
     // web.plaud.ai 4.48 always sends scene_source 101 (its web-import constant);
     // the server rejects the confirm with status -1800406 when it is missing.
     const confirmBody = {
