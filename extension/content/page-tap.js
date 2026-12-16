@@ -2,8 +2,9 @@
 //
 // Chrome only lets an extension capture a tab after the user invokes it
 // (click or shortcut), so automatic recording cannot use tabCapture. Instead
-// this script watches the page's own WebRTC connections: it collects the remote
-// audio tracks (the other participants) and the local microphone track the
+// this script watches the page's own WebRTC connections and audio output: it
+// collects what the page plays to its speakers and the remote audio tracks (the
+// other participants) and the local microphone track the
 // meeting app already opened, mixes them with Web Audio and hands 16-bit PCM to
 // the isolated content script (content.js), which encodes MP3 and streams it to
 // the extension. Nothing here changes what the meeting sends or plays.
@@ -43,6 +44,13 @@
   // Audio of the user's own screen/tab share: the other participants hear it,
   // so it is recorded like their voices, whatever the microphone setting.
   const shareTracks = new Set();
+  // What the page itself plays through Web Audio. Google Meet decodes the other
+  // participants in its own audio graph and plays it to AudioContext.destination;
+  // its WebRTC receiver tracks then carry silence, so this is the only place
+  // their voices can be heard from inside the page.
+  const playbackTracks = new Set();
+  const ownContexts = new WeakSet();
+  const playbackTaps = new WeakMap(); // AudioContext -> MediaStreamAudioDestinationNode
   let active = false;
   let inactiveTimer = null;
   let rec = null; // { ctx, mix, proc, sources: Map<track, node>, mic }
@@ -149,6 +157,70 @@
     };
   }
 
+  // ------------------------------------------------------------------ playback tap
+  // Every node the page connects to its AudioContext's speakers is also connected
+  // to a MediaStreamAudioDestinationNode of the same context; that stream's track
+  // goes into the recording. The page's own output is left as it was.
+  function tapFor(ctx) {
+    let tap = playbackTaps.get(ctx);
+    if (!tap) {
+      tap = ctx.createMediaStreamDestination();
+      playbackTaps.set(ctx, tap);
+      const track = tap.stream.getAudioTracks()[0];
+      if (track) addTrack(track, playbackTracks);
+    }
+    return tap;
+  }
+
+  function patchAudio(win) {
+    try {
+      const AN = win.AudioNode;
+      const Dest = win.AudioDestinationNode;
+      const Ctx = win.AudioContext;
+      if (!AN || !Dest || !Ctx || AN.prototype.connect.__plaud) return;
+      const connect = AN.prototype.connect;
+      const disconnect = AN.prototype.disconnect;
+      const isSpeakers = (node, dest) => dest instanceof Dest && node.context instanceof Ctx
+        && dest.context === node.context && !ownContexts.has(node.context);
+      const wrappedConnect = function (dest, output, input) {
+        const result = connect.apply(this, arguments);
+        try {
+          if (isSpeakers(this, dest)) connect.call(this, tapFor(this.context), output || 0);
+        } catch { /* never break the meeting */ }
+        return result;
+      };
+      const wrappedDisconnect = function (dest) {
+        const result = disconnect.apply(this, arguments);
+        try {
+          if (arguments.length && isSpeakers(this, dest)) {
+            const tap = playbackTaps.get(this.context);
+            if (tap) disconnect.call(this, tap);
+          }
+        } catch { /* not connected to the tap */ }
+        return result;
+      };
+      wrappedConnect.__plaud = true;
+      AN.prototype.connect = wrappedConnect;
+      AN.prototype.disconnect = wrappedDisconnect;
+    } catch { /* ignore */ }
+  }
+  patchAudio(window);
+
+  // Same-origin frames (Meet keeps an about:blank one) have their own AudioNode.
+  try {
+    const desc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+    if (desc && desc.get) {
+      Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
+        ...desc,
+        get() {
+          const win = desc.get.call(this);
+          try { if (win && win.location.origin === location.origin) patchAudio(win); } catch { /* cross-origin */ }
+          return win;
+        },
+      });
+    }
+  } catch { /* ignore */ }
+
   // ------------------------------------------------------------------ recorder
   function attachTrack(track) {
     if (!rec || rec.sources.has(track) || track.readyState !== 'live') return;
@@ -158,7 +230,7 @@
       // Chrome delivers silence from a remote WebRTC track to Web Audio unless
       // a media element is also consuming it; a muted element is enough.
       let sink = null;
-      if (!localTracks.has(track)) {
+      if (remoteTracks.has(track) || shareTracks.has(track)) {
         sink = new Audio();
         sink.muted = true;
         sink.srcObject = stream;
@@ -167,7 +239,9 @@
       const node = rec.ctx.createMediaStreamSource(stream);
       node.__plaudSink = sink;
       // Bus "remote" = what the other side says or shares; "local" = own mic.
-      node.connect(localTracks.has(track) ? rec.localBus : rec.remoteBus);
+      node.connect(localTracks.has(track) ? rec.localBus
+        : playbackTracks.has(track) ? rec.playBus
+          : shareTracks.has(track) ? rec.remoteBus : rec.rtcBus);
       rec.sources.set(track, node);
     } catch { /* track not usable by Web Audio */ }
   }
@@ -184,19 +258,39 @@
   function start({ mic }) {
     if (rec) return;
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
+    ownContexts.add(ctx);
     const mix = ctx.createGain();
     mix.channelCount = 1;
     mix.channelCountMode = 'explicit';
     mix.channelInterpretation = 'speakers';
-    // Separate buses for the other participants and the user's microphone,
-    // so the level of each side can be checked on its own.
+    // Buses: "remote" = what the other side says or shares, "local" = own mic.
+    // The other participants reach "remote" either from the page's playback
+    // (playBus) or from the WebRTC receiver tracks (rtcBus); while playback
+    // carries sound the WebRTC path is muted so voices are not recorded twice.
     const remoteBus = ctx.createGain();
     const localBus = ctx.createGain();
+    const playBus = ctx.createGain();
+    const rtcBus = ctx.createGain();
+    playBus.connect(remoteBus);
+    rtcBus.connect(remoteBus);
     const remoteMeter = ctx.createAnalyser();
     const localMeter = ctx.createAnalyser();
-    remoteMeter.fftSize = localMeter.fftSize = 4096;
+    const playMeter = ctx.createAnalyser();
+    remoteMeter.fftSize = localMeter.fftSize = playMeter.fftSize = 4096;
+    playBus.connect(playMeter);
     remoteBus.connect(mix); remoteBus.connect(remoteMeter);
     localBus.connect(mix); localBus.connect(localMeter);
+    // Microphones arrive much hotter than the decoded voices (peaks of 3.0 were
+    // seen). A compressor evens the two sides out and keeps peaks under 1.0.
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -24;
+    comp.knee.value = 12;
+    comp.ratio.value = 8;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.25;
+    const makeup = ctx.createGain();
+    makeup.gain.value = 1.6;
+    mix.connect(comp); comp.connect(makeup);
     const meterBuf = new Float32Array(4096);
     const meterPeak = (an) => {
       an.getFloatTimeDomainData(meterBuf);
@@ -204,6 +298,7 @@
       for (let i = 0; i < meterBuf.length; i++) { const a = Math.abs(meterBuf[i]); if (a > p) p = a; }
       return p;
     };
+    let playHeardAt = 0;
     // ScriptProcessor needs no module URL, so it works under any page CSP.
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     proc.onaudioprocess = (ev) => {
@@ -216,27 +311,34 @@
         if (a > peak) peak = a;
         pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
       }
+      const playbackPeak = meterPeak(playMeter);
+      const now = ctx.currentTime;
+      if (playbackPeak > 0.001) playHeardAt = now;
+      rtcBus.gain.setTargetAtTime(now - playHeardAt < 3 && playHeardAt ? 0 : 1, now, 0.05);
       const remotePeak = meterPeak(remoteMeter);
       const localPeak = meterPeak(localMeter);
       const remoteTracksLive = [...rec.sources.keys()].filter((t) => remoteTracks.has(t)).length;
-      window.postMessage({ [TAG]: 'tap', type: 'pcm', pcm, peak, remotePeak, localPeak, remoteTracksLive },
-        location.origin, [pcm.buffer]);
+      const playbackTracksLive = [...rec.sources.keys()].filter((t) => playbackTracks.has(t)).length;
+      window.postMessage({ [TAG]: 'tap', type: 'pcm', pcm, peak, remotePeak, localPeak, playbackPeak,
+        remoteTracksLive, playbackTracksLive }, location.origin, [pcm.buffer]);
     };
-    mix.connect(proc);
+    makeup.connect(proc);
     proc.connect(ctx.destination); // output stays silent; needed for the callback to run
-    rec = { ctx, mix, remoteBus, localBus, proc, sources: new Map(), mic: !!mic };
+    rec = { ctx, mix, remoteBus, localBus, playBus, rtcBus, comp, makeup, proc, sources: new Map(), mic: !!mic };
     for (const t of remoteTracks) attachTrack(t);
     for (const t of localTracks) attachTrack(t);
     for (const t of shareTracks) attachTrack(t);
+    for (const t of playbackTracks) attachTrack(t);
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    post({ type: 'started', sampleRate: ctx.sampleRate, remote: remoteTracks.size, local: rec.mic ? localTracks.size : 0 });
+    post({ type: 'started', sampleRate: ctx.sampleRate, remote: remoteTracks.size, playback: playbackTracks.size,
+      local: rec.mic ? localTracks.size : 0 });
   }
 
   function stop() {
     const r = rec;
     rec = null;
     if (!r) { post({ type: 'stopped' }); return; }
-    try { r.proc.onaudioprocess = null; r.proc.disconnect(); r.mix.disconnect(); r.remoteBus.disconnect(); r.localBus.disconnect(); } catch { /* ignore */ }
+    try { r.proc.onaudioprocess = null; r.proc.disconnect(); r.mix.disconnect(); r.remoteBus.disconnect(); r.localBus.disconnect(); r.playBus.disconnect(); r.rtcBus.disconnect(); r.comp.disconnect(); r.makeup.disconnect(); } catch { /* ignore */ }
     for (const node of r.sources.values()) {
       try { node.disconnect(); } catch { /* ignore */ }
       if (node.__plaudSink) node.__plaudSink.srcObject = null;

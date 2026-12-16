@@ -337,7 +337,7 @@ chrome.runtime.onConnect.addListener((port) => {
   const entry = { port, seq: 0, size: 0, samples: 0, sampleRate: 0, level: 0, ended: false,
     // Max levels per side over the whole recording, kept on the record so a
     // silent side (e.g. participants not captured) can be diagnosed.
-    audioStats: { remotePeak: 0, localPeak: 0, remoteTracks: 0 }, writing: Promise.resolve() };
+    audioStats: { remotePeak: 0, localPeak: 0, remoteTracks: 0, playbackPeak: 0, playbackTracks: 0 }, writing: Promise.resolve() };
   pagePorts.set(recId, entry);
   keepAlive(true);
   const end = async (why) => {
@@ -347,7 +347,8 @@ chrome.runtime.onConnect.addListener((port) => {
     await entry.writing;
     const st = entry.audioStats;
     const round = (v) => Math.round(v * 1000) / 1000;
-    await updateRecording(recId, { audioStats: { remotePeak: round(st.remotePeak), localPeak: round(st.localPeak), remoteTracks: st.remoteTracks } })
+    await updateRecording(recId, { audioStats: { remotePeak: round(st.remotePeak), localPeak: round(st.localPeak), remoteTracks: st.remoteTracks,
+      playbackPeak: round(st.playbackPeak), playbackTracks: st.playbackTracks } })
       .catch(() => {});
     console.info('auto-recording audio levels', recId, st);
     if (entry.onEnd) { entry.onEnd(); return; }
@@ -376,6 +377,8 @@ chrome.runtime.onConnect.addListener((port) => {
       st.remotePeak = Math.max(st.remotePeak, data.remotePeak || 0);
       st.localPeak = Math.max(st.localPeak, data.localPeak || 0);
       st.remoteTracks = Math.max(st.remoteTracks, data.remoteTracks || 0);
+      st.playbackPeak = Math.max(st.playbackPeak, data.playbackPeak || 0);
+      st.playbackTracks = Math.max(st.playbackTracks, data.playbackTracks || 0);
       if (data.data) {
         const bin = atob(data.data);
         const bytes = new Uint8Array(bin.length);
